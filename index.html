@@ -1,0 +1,325 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Correcteur">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="theme-color" content="#1f3a5f">
+<link rel="apple-touch-icon" href="icon.png">
+<link rel="icon" href="icon.png">
+<link rel="manifest" href="manifest.webmanifest">
+<title>Correcteur de copies de français</title>
+<meta name="claude:search" content="Outil gratuit pour corriger des copies de français : une copie à corriger à gauche, une copie déjà corrigée servant de modèle à droite. Zoom et loupe sur chaque mot, annotations au stylo rouge, barème modifiable avec comparaison des notes. Fonctionne dans le navigateur, sans compte ni clé.">
+<style>
+:root{--bg:#eceff3;--card:#fff;--tx:#1d2733;--mut:#5d6b7a;--bd:#cfd6de;--ac:#2f5d8c;--red:#d0312d;--view:#9aa5b1;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#161b21;--card:#212830;--tx:#e7ebf0;--mut:#9aa7b5;--bd:#38424d;--ac:#7fb0e3;--red:#ff6b66;--view:#0f1317}}
+:root[data-theme="dark"]{--bg:#161b21;--card:#212830;--tx:#e7ebf0;--mut:#9aa7b5;--bd:#38424d;--ac:#7fb0e3;--red:#ff6b66;--view:#0f1317}
+html{-webkit-text-size-adjust:100%}
+.view{-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--tx);font:15px/1.45 Georgia,"Times New Roman",serif}
+header{padding:12px 14px 4px;display:flex;flex-wrap:wrap;gap:6px 18px;align-items:baseline}
+h1{font-size:1.25rem;margin:0}
+.opts{display:flex;gap:14px;font:13px system-ui,sans-serif;color:var(--mut)}
+.opts label{display:flex;gap:5px;align-items:center}
+#panes{display:grid;grid-template-columns:1fr 1fr;gap:10px;padding:8px 10px}
+@media(max-width:760px){#panes{grid-template-columns:1fr}}
+.pane{background:var(--card);border:1px solid var(--bd);border-radius:8px;padding:8px;min-width:0}
+h2{font-size:1rem;margin:0 0 6px}
+.bar{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-bottom:6px;font-family:system-ui,sans-serif}
+button,.btn,select,input{font:13px system-ui,sans-serif;color:var(--tx)}
+button,.btn{background:transparent;border:1px solid var(--bd);border-radius:6px;padding:5px 9px;cursor:pointer}
+button.on{background:var(--ac);color:#fff;border-color:var(--ac)}
+select,.bar input{background:var(--card);border:1px solid var(--bd);border-radius:6px;padding:5px;max-width:100%;min-width:0}
+.bar input{flex:1;min-width:90px}
+.view{position:relative;height:60vh;min-height:320px;overflow:hidden;background:var(--view);border-radius:6px;touch-action:none;cursor:grab}
+.stage{position:absolute;left:0;top:0;width:100%;transform-origin:0 0}
+.stage img:not([src]){display:none}
+.stage img{display:block;width:100%;height:auto;user-select:none;-webkit-user-drag:none;background:#fff}
+.marks{position:absolute;inset:0;pointer-events:none}
+.mk{position:absolute;transform:translate(-50%,-50%);color:var(--red);font:bold 1em system-ui,sans-serif;white-space:nowrap;pointer-events:auto;text-shadow:0 0 2px #fff,0 0 2px #fff}
+.mk.note{font-weight:600;font-style:italic;font-family:Georgia,serif;background:rgba(255,255,255,.8);padding:0 .25em;border:1px solid var(--red);border-radius:3px}
+.loupe{display:none;position:absolute;width:170px;height:170px;border-radius:50%;border:3px solid var(--ac);box-shadow:0 2px 10px rgba(0,0,0,.4);pointer-events:none;background-color:#fff;background-repeat:no-repeat}
+.empty{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;text-align:center;padding:20px;color:#fff;font-family:system-ui,sans-serif;pointer-events:none}
+.bareme{margin:0 10px 14px;background:var(--card);border:1px solid var(--bd);border-radius:8px;padding:10px;font-family:system-ui,sans-serif}
+.bareme h2{font-family:Georgia,serif}
+.tbl{overflow-x:auto}
+table{border-collapse:collapse;width:100%;min-width:480px}
+th,td{padding:4px;text-align:left;font-size:13px;border-bottom:1px solid var(--bd)}
+td input{width:100%;background:var(--card);border:1px solid var(--bd);border-radius:5px;padding:5px}
+td input.n{width:64px;text-align:center}
+tfoot td{font-weight:700}
+.good{color:#1f8a4c}.bad{color:var(--red)}
+textarea{width:100%;height:120px;margin-top:8px;background:var(--card);color:var(--tx);border:1px solid var(--bd);border-radius:6px;padding:8px;font:13px system-ui,sans-serif}
+.hint{color:var(--mut);font-size:12.5px;margin:4px 0 0}
+#err{margin:6px 10px;padding:8px 12px;border-radius:6px;background:#b3261e;color:#fff;font:14px system-ui,sans-serif}#err[hidden]{display:none}
+</style>
+</head>
+<body>
+<header>
+  <h1>Correcteur de copies de français</h1>
+  <span class="opts" id="demo"></span>
+  <button id="cmpb">Comparer avec le modèle</button><span class="opts" id="cmp"></span>
+  <div class="opts">
+    <label><input type="checkbox" id="osync" checked> Zoom synchronisé</label>
+    
+  </div>
+</header>
+<div id="err" hidden role="alert"></div>
+<div id="panes"></div>
+<section class="bareme">
+  <h2>Barème</h2>
+  <div class="tbl"><table>
+    <thead><tr><th>Critère</th><th>Max</th><th>Copie modèle</th><th>Copie à corriger</th><th></th></tr></thead>
+    <tbody id="rows"></tbody>
+    <tfoot><tr><td>Total</td><td id="tmax"></td><td id="tref"></td><td id="tcur"></td><td id="tgap"></td></tr></tfoot>
+  </table></div>
+  <div class="bar" style="margin-top:8px"><button id="add">Ajouter un critère</button><button id="bilan">Générer le bilan</button></div>
+  <p class="hint">Saisissez à droite les points de la copie modèle, puis notez la copie à corriger avec le même barème. L’écart vous indique si vous êtes plus sévère ou plus indulgent.</p>
+  <textarea id="out" hidden readonly></textarea>
+</section>
+<script>
+const $=(s,r=document)=>r.querySelector(s);
+const opts={sync:true,loupe:true};
+$('#osync').onchange=e=>opts.sync=e.target.checked;
+const DEMO_MAX=3;let memUsed=0;
+function demoUsed(){try{return +localStorage.getItem('demo-copies')||memUsed}catch(e){return memUsed}}
+function demoUse(n){memUsed=demoUsed()+n;try{localStorage.setItem('demo-copies',memUsed)}catch(e){}demoBadge()}
+function demoBadge(){$('#demo').textContent='Démo : '+demoUsed()+' / '+DEMO_MAX+' copies à corriger utilisées'}
+function demoStop(){const b=$('#err');b.hidden=false;b.textContent='Erreur : la démo est terminée. Les '+DEMO_MAX+' copies autorisées sont utilisées. Contactez le développeur pour obtenir la version complète.'}
+const P={};
+const Z=4;
+
+function pane(side,title,annot,onchange){
+  const root=document.createElement('section');
+  root.className='pane';
+  root.innerHTML='<h2>'+title+'</h2>'
+   +'<div class="bar"><label class="btn">'+(annot?'Ajouter les copies à corriger':'Choisir la copie modèle')+'<input type="file" accept="image/*"'+(annot?' multiple':'')+' hidden></label><select aria-label="Choisir une copie"></select>'
+   +'<span><button data-z="0.8" aria-label="Dézoomer">−</button> <button data-z="1.25" aria-label="Zoomer">+</button> <button data-z="r" aria-label="Recentrer">Recentrer</button> <button data-l="1" aria-label="Loupe">Loupe</button></span></div>'
+   +(annot?'<div class="bar"><button data-t="move" class="on">Déplacer</button><button data-t="ok">✓</button><button data-t="ko">✗</button><button data-t="note">Note</button><input placeholder="Texte de la note" aria-label="Texte de la note"></div>':'')
+   +'<div class="view"><div class="stage"><img alt="Copie"><div class="marks"></div></div><div class="loupe"></div><div class="empty">Ajoutez une photo ou un scan de la copie</div></div>';
+  $('#panes').append(root);
+  const p=P[side]={loupe:false,imgs:[],i:-1,s:1,x:0,y:0,tool:'move',marks:{}};
+  const view=$('.view',root),stage=$('.stage',root),img=$('img',root),mk=$('.marks',root),lp=$('.loupe',root),sel=$('select',root),empty=$('.empty',root);
+  const apply=()=>{stage.style.transform='translate('+p.x+'px,'+p.y+'px) scale('+p.s+')'};
+  p.img=img;p.stage=stage;p.set=(s,x,y)=>{p.s=s;p.x=x;p.y=y;apply()};
+  const sync=()=>{if(!opts.sync)return;const o=P[side==='L'?'R':'L'];if(o)o.set(p.s,p.x,p.y)};
+  const zoomAt=(cx,cy,f)=>{const ns=Math.min(30,Math.max(.5,p.s*f));p.x=cx-(cx-p.x)*ns/p.s;p.y=cy-(cy-p.y)*ns/p.s;p.s=ns;apply();sync()};
+  const drawMarks=()=>{
+    mk.innerHTML='';
+    const fs=img.clientWidth*.04;
+    (p.marks[p.i]||[]).forEach((m,k)=>{
+      const e=document.createElement('span');
+      e.className='mk'+(m.note?' note':'');e.dataset.k=k;e.textContent=m.t;
+      e.style.cssText='left:'+m.x+'%;top:'+m.y+'%;font-size:'+fs+'px';
+      mk.append(e);
+    });
+  };
+  p.marksOf=i=>p.marks[i]||[];
+  const show=()=>{
+    const L0=P.L;if(L0&&L0.ov){L0.ov.remove();L0.ov=null;$('#cmp').textContent='';$('#cmpb').textContent='Comparer avec le modèle'}
+    if(p.i<0){img.removeAttribute('src');empty.style.display='flex';return}
+    empty.style.display='none';
+    img.onload=drawMarks;
+    img.src=p.imgs[p.i].src;
+    lp.style.backgroundImage='url("'+p.imgs[p.i].src+'")';
+    p.set(1,0,0);sync();drawMarks();
+  };
+  window.addEventListener('resize',drawMarks);
+  $('input[type=file]',root).onchange=e=>{
+    let files=[...e.target.files];
+    if(side==='R'){files=files.slice(0,1);if(files.length){p.imgs=[];sel.innerHTML='';p.i=-1}}
+    else{
+      const left=DEMO_MAX-demoUsed();
+      if(left<=0){demoStop();e.target.value='';return}
+      if(files.length>left){files=files.slice(0,left);demoStop()}
+      demoUse(files.length);
+    }
+    files.forEach(f=>{
+      const r=new FileReader();
+      r.onload=()=>{
+        p.imgs.push({name:f.name,src:r.result});
+        const o=document.createElement('option');
+        o.value=p.imgs.length-1;o.textContent=p.imgs.length+'. '+f.name;
+        sel.append(o);
+        if(p.i<0){p.i=0;sel.value=0;show();onchange()}
+      };
+      r.readAsDataURL(f);
+    });
+    e.target.value='';
+  };
+  sel.onchange=()=>{p.i=+sel.value;show();onchange()};
+  root.querySelectorAll('[data-z]').forEach(b=>b.onclick=()=>{
+    if(b.dataset.z==='r'){p.set(1,0,0);sync();return}
+    zoomAt(view.clientWidth/2,view.clientHeight/2,+b.dataset.z);
+  });
+  $('[data-l]',root).onclick=e=>{p.loupe=!p.loupe;e.currentTarget.classList.toggle('on',p.loupe);lp.style.display='none'};
+  if(annot)root.querySelectorAll('[data-t]').forEach(b=>b.onclick=()=>{
+    p.tool=b.dataset.t;
+    root.querySelectorAll('[data-t]').forEach(x=>x.classList.toggle('on',x===b));
+    view.style.cursor=p.tool==='move'?'grab':'crosshair';
+  });
+  view.addEventListener('wheel',e=>{
+    e.preventDefault();
+    const r=view.getBoundingClientRect();
+    zoomAt(e.clientX-r.left,e.clientY-r.top,e.deltaY<0?1.15:1/1.15);
+  },{passive:false});
+
+  const ptr=new Map();let moved=0,startT=null,pinch=0;
+  const dist=()=>{const a=[...ptr.values()];return Math.hypot(a[0].x-a[1].x,a[0].y-a[1].y)};
+  view.onpointerdown=e=>{
+    try{view.setPointerCapture(e.pointerId)}catch(_){}
+    ptr.set(e.pointerId,{x:e.clientX,y:e.clientY});
+    moved=0;startT=e.target;lp.style.display='none';
+    pinch=ptr.size===2?dist():0;
+  };
+  view.onpointermove=e=>{
+    const q=ptr.get(e.pointerId);
+    if(q){
+      if(ptr.size===1&&p.loupe&&e.pointerType!=='mouse'){q.x=e.clientX;q.y=e.clientY;moved+=9;showLoupe(e,true);return}
+      if(ptr.size===1){
+        const dx=e.clientX-q.x,dy=e.clientY-q.y;
+        moved+=Math.abs(dx)+Math.abs(dy);
+        if(p.tool==='move'||moved>8){p.x+=dx;p.y+=dy;apply();sync()}
+      }
+      q.x=e.clientX;q.y=e.clientY;
+      if(ptr.size===2){
+        const d=dist(),a=[...ptr.values()],r=view.getBoundingClientRect();
+        if(pinch)zoomAt((a[0].x+a[1].x)/2-r.left,(a[0].y+a[1].y)/2-r.top,d/pinch);
+        pinch=d;moved=99;
+      }
+      return;
+    }
+    if(e.pointerType==='mouse')showLoupe(e,false);else lp.style.display='none';
+  };
+  const showLoupe=(e,touch)=>{
+    if(!p.loupe||p.i<0){lp.style.display='none';return}
+    const ir=img.getBoundingClientRect(),vr=view.getBoundingClientRect();
+    const fx=(e.clientX-ir.left)/ir.width,fy=(e.clientY-ir.top)/ir.height;
+    if(fx<0||fx>1||fy<0||fy>1){lp.style.display='none';return}
+    lp.style.display='block';
+    const px=e.clientX-vr.left,py=e.clientY-vr.top;
+    let lx=touch?px-85:px+20,ly=touch?py-210:py-85;
+    if(touch&&ly<0)ly=py+40;
+    lp.style.left=Math.max(0,Math.min(vr.width-170,lx))+'px';
+    lp.style.top=Math.max(0,Math.min(vr.height-170,ly))+'px';
+    lp.style.backgroundSize=ir.width*Z+'px '+ir.height*Z+'px';
+    lp.style.backgroundPosition=(85-fx*ir.width*Z)+'px '+(85-fy*ir.height*Z)+'px';
+  };
+  view.onpointerleave=()=>{lp.style.display='none'};
+  const up=e=>{
+    const wasOne=ptr.size===1;
+    ptr.delete(e.pointerId);lp.style.display='none';
+    if(!annot||!wasOne||moved>8||p.tool==='move'||p.i<0)return;
+    if(startT&&startT.classList.contains('mk')){
+      p.marks[p.i].splice(+startT.dataset.k,1);drawMarks();return;
+    }
+    const r=img.getBoundingClientRect();
+    const fx=(e.clientX-r.left)/r.width,fy=(e.clientY-r.top)/r.height;
+    if(fx<0||fx>1||fy<0||fy>1)return;
+    const t=p.tool,txt=t==='ok'?'✓':t==='ko'?'✗':($('.bar input:not([type=file])',root).value||'?');
+    (p.marks[p.i]=p.marks[p.i]||[]).push({x:fx*100,y:fy*100,t:txt,note:t==='note'});
+    drawMarks();
+  };
+  view.onpointerup=up;
+  view.onpointercancel=e=>ptr.delete(e.pointerId);
+}
+
+/* Comparaison automatique (gratuite, sans IA) : vert = identique au modèle, orange = différent */
+function gry(el,W){
+  const H=Math.round(W*el.naturalHeight/el.naturalWidth);
+  let src=el,w=el.naturalWidth,h=el.naturalHeight;
+  while(w/2>=W){const c=document.createElement('canvas');c.width=Math.floor(w/2);c.height=Math.floor(h/2);const x=c.getContext('2d');x.imageSmoothingQuality='high';x.drawImage(src,0,0,c.width,c.height);src=c;w=c.width;h=c.height}
+  const c=document.createElement('canvas');c.width=W;c.height=H;
+  const x=c.getContext('2d');x.imageSmoothingQuality='high';x.drawImage(src,0,0,W,H);
+  const d=x.getImageData(0,0,W,H).data,n=W*H,red=new Uint8Array(n),r2=new Uint8Array(n),ink=new Float32Array(n),g=new Float32Array(n);
+  for(let i=0;i<n;i++){const r=d[4*i],gg=d[4*i+1],b=d[4*i+2];red[i]=(r>130&&r-gg>50&&r-b>40)?1:0;g[i]=.3*r+.59*gg+.11*b;ink[i]=Math.max(0,110-g[i])}
+  for(let i=W+1;i<n-W-1;i++)if(red[i]){r2[i]=r2[i-1]=r2[i+1]=r2[i-W]=r2[i+W]=1}
+  for(let i=0;i<n;i++)if(r2[i])ink[i]=0;
+  return{ink,g,W,H};
+}
+function compare(){
+  const L=P.L,R=P.R,out=$('#cmp');
+  if(L.ov){L.ov.remove();L.ov=null;out.textContent='';$('#cmpb').textContent='Comparer avec le modèle';return}
+  if(L.i<0||R.i<0||!L.img.naturalWidth||!R.img.naturalWidth){out.textContent='Ajoutez d’abord la copie à corriger et la copie modèle.';return}
+  const W=600,A=gry(L.img,W),B=gry(R.img,W),k=14,s=5,H=Math.min(A.H,B.H);
+  const cv=L.ov=document.createElement('canvas');cv.width=W;cv.height=A.H;
+  cv.style.cssText='position:absolute;left:0;top:0;width:100%;height:100%;pointer-events:none';
+  L.stage.append(cv);
+  const cx=cv.getContext('2d'),res=[];let ink=0,same=0;
+  for(let by=s;by+k+s<=H;by+=k)for(let bx=s;bx+k+s<=W;bx+=k){
+    let sum=0,paper=0;
+    for(let y=0;y<k;y++)for(let x=0;x<k;x++){const i=(by+y)*W+bx+x;sum+=A.ink[i]+B.ink[i];if(A.g[i]>170)paper=1}
+    if(sum<k*k||!paper)continue;
+    let best=1e9;
+    for(let dy=-s;dy<=s;dy++)for(let dx=-s;dx<=s;dx++){
+      let t=0;
+      for(let y=0;y<k;y++){const ia=(by+y)*W+bx,ib=(by+y+dy)*W+bx+dx;for(let x=0;x<k;x++)t+=Math.abs(A.ink[ia+x]-B.ink[ib+x])}
+      if(t<best)best=t;
+    }
+    ink++;
+    const ok=best/(k*k)<=3;
+    if(ok)same++;
+    res.push([bx,by,ok]);
+    cx.fillStyle=ok?'rgba(40,170,90,.22)':'rgba(255,140,0,.45)';
+    cx.fillRect(bx,by,k,k);
+  }
+  L.cmpRes=res;
+  out.textContent='Identique au modèle : '+Math.round(100*same/Math.max(1,ink))+' % (vert = pareil, orange = à vérifier)';
+  $('#cmpb').textContent='Effacer la comparaison';
+}
+$('#cmpb').onclick=compare;
+
+/* Barème */
+let crit=[{id:1,n:'Compréhension du texte',m:5},{id:2,n:'Grammaire et conjugaison',m:5},{id:3,n:'Vocabulaire',m:4},{id:4,n:'Expression et cohérence',m:4},{id:5,n:'Orthographe',m:2}];
+try{const s=localStorage.getItem('bareme-fr');if(s){const c=JSON.parse(s);if(Array.isArray(c)&&c.length)crit=c}}catch(e){}
+const save=()=>{try{localStorage.setItem('bareme-fr',JSON.stringify(crit))}catch(e){}};
+const sc={L:{},R:{}};
+const get=(side,id)=>{const o=sc[side][P[side]?P[side].i:-1];return o&&o[id]!==undefined?o[id]:''};
+const put=(side,id,v)=>{const k=P[side].i;(sc[side][k]=sc[side][k]||{})[id]=v};
+function totals(){
+  let m=0,a=0,b=0;
+  crit.forEach(c=>{m+=+c.m||0;a+=+get('R',c.id)||0;b+=+get('L',c.id)||0});
+  $('#tmax').textContent=m;$('#tref').textContent=a;$('#tcur').textContent=b;
+  const g=$('#tgap'),d=Math.round((b-a)*100)/100;
+  g.textContent='Écart : '+(d>0?'+':'')+d;
+  g.className=d===0?'good':'bad';
+}
+function rows(){
+  const tb=$('#rows');tb.innerHTML='';
+  crit.forEach(c=>{
+    const tr=document.createElement('tr');
+    tr.innerHTML='<td><input class="nm" aria-label="Nom du critère"></td><td><input class="n mx" type="number" min="0" step="0.5" aria-label="Maximum"></td><td><input class="n r" type="number" min="0" step="0.5" aria-label="Points copie modèle"></td><td><input class="n l" type="number" min="0" step="0.5" aria-label="Points copie à corriger"></td><td><button aria-label="Supprimer le critère">✕</button></td>';
+    $('.nm',tr).value=c.n;$('.mx',tr).value=c.m;$('.r',tr).value=get('R',c.id);$('.l',tr).value=get('L',c.id);
+    $('.nm',tr).oninput=e=>{c.n=e.target.value;save()};
+    $('.mx',tr).oninput=e=>{c.m=e.target.value;save();totals()};
+    $('.r',tr).oninput=e=>{put('R',c.id,e.target.value);totals()};
+    $('.l',tr).oninput=e=>{put('L',c.id,e.target.value);totals()};
+    $('button',tr).onclick=()=>{crit=crit.filter(x=>x!==c);save();rows()};
+    tb.append(tr);
+  });
+  totals();
+}
+$('#add').onclick=()=>{crit.push({id:Date.now(),n:'Nouveau critère',m:2});save();rows()};
+$('#bilan').onclick=()=>{
+  const L=P.L,lines=['Bilan de correction'];
+  lines.push('Copie : '+(L.i>=0?L.imgs[L.i].name:'—'));
+  crit.forEach(c=>lines.push('- '+c.n+' : '+(get('L',c.id)||0)+' / '+c.m+' (modèle : '+(get('R',c.id)||0)+')'));
+  lines.push('Total : '+$('#tcur').textContent+' / '+$('#tmax').textContent+' — '+$('#tgap').textContent);
+  const notes=L.marksOf(L.i).filter(m=>m.note).map(m=>'- '+m.t);
+  const ok=L.marksOf(L.i).filter(m=>m.t==='✓').length,ko=L.marksOf(L.i).filter(m=>m.t==='✗').length;
+  lines.push('Annotations : '+ok+' ✓, '+ko+' ✗');
+  if(notes.length){lines.push('Remarques :');lines.push(...notes)}
+  const o=$('#out');o.hidden=false;o.value=lines.join('\n');o.select();
+};
+
+pane('L','Copie à corriger',true,rows);
+pane('R','Copie déjà corrigée (modèle)',false,rows);
+rows();demoBadge();
+</script>
+</body>
+</html>
