@@ -2,6 +2,9 @@
   "name": "correcteur-copies",
   "version": "1.0.0",
   "private": true,
+  "scripts": {
+    "postinstall": "mkdir -p assets && cp icon-background.png assets/icon-background.png"
+  },
   "dependencies": {
     "@capacitor/android": "^6.0.0",
     "@capacitor/cli": "^6.0.0",
