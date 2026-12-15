@@ -57,6 +57,8 @@ tfoot td{font-weight:700}
 textarea{width:100%;height:120px;margin-top:8px;background:var(--card);color:var(--tx);border:1px solid var(--bd);border-radius:6px;padding:8px;font:13px system-ui,sans-serif}
 .hint{color:var(--mut);font-size:12.5px;margin:4px 0 0}
 #err{margin:6px 10px;padding:8px 12px;border-radius:6px;background:#b3261e;color:#fff;font:14px system-ui,sans-serif}#err[hidden]{display:none}
+#apr{height:70px}
+#res{position:fixed;inset:0;z-index:50;background:var(--bg);overflow:auto;padding:calc(10px + env(safe-area-inset-top,0px)) 10px calc(10px + env(safe-area-inset-bottom,0px))}#res[hidden]{display:none}#res img{width:100%;height:auto;display:block;border-radius:6px;margin-top:8px}
 </style>
 </head>
 <body>
@@ -78,10 +80,15 @@ textarea{width:100%;height:120px;margin-top:8px;background:var(--card);color:var
     <tbody id="rows"></tbody>
     <tfoot><tr><td>Total</td><td id="tmax"></td><td id="tref"></td><td id="tcur"></td><td id="tgap"></td></tr></tfoot>
   </table></div>
-  <div class="bar" style="margin-top:8px"><button id="add">Ajouter un critère</button><button id="bilan">Générer le bilan</button></div>
+  <div class="bar" style="margin-top:8px"><button id="add">Ajouter un critère</button></div>
+  <textarea id="apr" placeholder="Appréciation (facultatif), écrite en rouge sur la copie" aria-label="Appréciation"></textarea>
+  <div class="bar" style="margin-top:8px"><button id="exp" class="on">Exporter la copie corrigée</button><span class="hint" id="xmsg"></span></div>
   <p class="hint">Saisissez à droite les points de la copie modèle, puis notez la copie à corriger avec le même barème. L’écart vous indique si vous êtes plus sévère ou plus indulgent.</p>
-  <textarea id="out" hidden readonly></textarea>
 </section>
+<div id="res" hidden>
+  <div class="bar"><button id="sv" class="on">Enregistrer / Partager</button><button id="cl">Fermer</button><span class="hint" id="rm"></span></div>
+  <img id="rimg" alt="Copie corrigée">
+</div>
 <script>
 const $=(s,r=document)=>r.querySelector(s);
 const opts={sync:true,loupe:true};
@@ -275,9 +282,9 @@ function compare(){
 $('#cmpb').onclick=compare;
 
 /* Barème */
-let crit=[{id:1,n:'Compréhension du texte',m:5},{id:2,n:'Grammaire et conjugaison',m:5},{id:3,n:'Vocabulaire',m:4},{id:4,n:'Expression et cohérence',m:4},{id:5,n:'Orthographe',m:2}];
-try{const s=localStorage.getItem('bareme-fr');if(s){const c=JSON.parse(s);if(Array.isArray(c)&&c.length)crit=c}}catch(e){}
-const save=()=>{try{localStorage.setItem('bareme-fr',JSON.stringify(crit))}catch(e){}};
+let crit=[{id:1,n:'Analyse des procédés',m:10},{id:2,n:'Interprétation et portée',m:10}];
+try{const s=localStorage.getItem('bareme-fr2');if(s){const c=JSON.parse(s);if(Array.isArray(c)&&c.length)crit=c}}catch(e){}
+const save=()=>{try{localStorage.setItem('bareme-fr2',JSON.stringify(crit))}catch(e){}};
 const sc={L:{},R:{}};
 const get=(side,id)=>{const o=sc[side][P[side]?P[side].i:-1];return o&&o[id]!==undefined?o[id]:''};
 const put=(side,id,v)=>{const k=P[side].i;(sc[side][k]=sc[side][k]||{})[id]=v};
@@ -305,17 +312,66 @@ function rows(){
   totals();
 }
 $('#add').onclick=()=>{crit.push({id:Date.now(),n:'Nouveau critère',m:2});save();rows()};
-$('#bilan').onclick=()=>{
-  const L=P.L,lines=['Bilan de correction'];
-  lines.push('Copie : '+(L.i>=0?L.imgs[L.i].name:'—'));
-  crit.forEach(c=>lines.push('- '+c.n+' : '+(get('L',c.id)||0)+' / '+c.m+' (modèle : '+(get('R',c.id)||0)+')'));
-  lines.push('Total : '+$('#tcur').textContent+' / '+$('#tmax').textContent+' — '+$('#tgap').textContent);
-  const notes=L.marksOf(L.i).filter(m=>m.note).map(m=>'- '+m.t);
-  const ok=L.marksOf(L.i).filter(m=>m.t==='✓').length,ko=L.marksOf(L.i).filter(m=>m.t==='✗').length;
-  lines.push('Annotations : '+ok+' ✓, '+ko+' ✗');
-  if(notes.length){lines.push('Remarques :');lines.push(...notes)}
-  const o=$('#out');o.hidden=false;o.value=lines.join('\n');o.select();
-};
+/* Export : la copie d'origine + les corrections en rouge */
+let outUrl='';
+const dataBlob=u=>{const b=atob(u.split(',')[1]),a=new Uint8Array(b.length);for(let i=0;i<b.length;i++)a[i]=b.charCodeAt(i);return new Blob([a],{type:'image/jpeg'})};
+function exporter(){
+  const L=P.L,msg=$('#xmsg');msg.textContent='';
+  if(L.i<0||!L.img.naturalWidth){msg.textContent='Ajoutez d’abord la copie à corriger.';return}
+  const sc=Math.min(1,3000/L.img.naturalWidth),W=Math.round(L.img.naturalWidth*sc),H=Math.round(L.img.naturalHeight*sc);
+  const c=document.createElement('canvas');c.width=W;c.height=H;
+  const x=c.getContext('2d');x.drawImage(L.img,0,0,W,H);
+  const RED='#d0312d',FONT='"Segoe Print","Bradley Hand","Chalkboard SE","Comic Sans MS",cursive';
+  x.fillStyle=RED;x.strokeStyle=RED;x.lineCap='round';x.lineJoin='round';
+  const sz=W*.04;
+  L.marksOf(L.i).forEach(m=>{
+    const px=m.x/100*W,py=m.y/100*H;
+    if(m.t==='✓'){x.lineWidth=sz*.14;x.beginPath();x.moveTo(px-.45*sz,py);x.lineTo(px-.1*sz,py+.4*sz);x.lineTo(px+.5*sz,py-.45*sz);x.stroke()}
+    else if(m.t==='✗'){x.lineWidth=sz*.14;x.beginPath();x.moveTo(px-.35*sz,py-.35*sz);x.lineTo(px+.35*sz,py+.35*sz);x.moveTo(px+.35*sz,py-.35*sz);x.lineTo(px-.35*sz,py+.35*sz);x.stroke()}
+    else{x.font='italic '+Math.round(sz*.9)+'px '+FONT;x.textAlign='center';x.textBaseline='middle';x.fillText(m.t,px,py)}
+  });
+  const fmt=n=>String(Math.round(n*100)/100).replace('.',',');
+  const tot=crit.reduce((a,k)=>a+(+get('L',k.id)||0),0),mx=crit.reduce((a,k)=>a+(+k.m||0),0);
+  const r=W*.065,cx=W*.8,cy=H*.09;
+  x.lineWidth=W*.004;x.beginPath();x.ellipse(cx,cy,r,r*.9,-.08,0,7);x.stroke();
+  x.beginPath();x.moveTo(cx-r*.55,cy);x.lineTo(cx+r*.55,cy);x.stroke();
+  x.textAlign='center';x.textBaseline='middle';x.font='bold '+Math.round(r*.62)+'px '+FONT;
+  x.fillText(fmt(tot),cx,cy-r*.36);x.fillText(fmt(mx),cx,cy+r*.4);
+  const apr=$('#apr').value.trim();
+  if(apr){
+    const fs=Math.round(W*.022);x.font='italic '+fs+'px '+FONT;x.textAlign='left';x.textBaseline='top';
+    const maxw=W*.4,lines=[];let cur='';
+    apr.split(/\s+/).forEach(w=>{const t=cur?cur+' '+w:w;if(x.measureText(t).width>maxw&&cur){lines.push(cur);cur=w}else cur=t});
+    if(cur)lines.push(cur);
+    lines.forEach((l,k)=>x.fillText(l,W*.5,H*.135+k*fs*1.3));
+  }
+  const rows=crit.map((k,i)=>(i+1)+'. '+k.n+' : '+fmt(+get('L',k.id)||0)+' / '+fmt(+k.m||0)),last='Total : '+fmt(tot)+' / '+fmt(mx);
+  let fs=Math.round(W*.0185);const bw=W*.25;
+  x.font=fs+'px '+FONT;
+  while(fs>8&&Math.max(...rows.concat(last).map(t=>x.measureText(t).width))>bw-W*.02){fs--;x.font=fs+'px '+FONT}
+  const lh=fs*1.35,bx=W*.63,by=H*.235,bh=lh*(rows.length+1)+W*.016;
+  x.lineWidth=W*.0025;x.strokeRect(bx,by,bw,bh);
+  x.textAlign='left';x.textBaseline='middle';
+  rows.forEach((t,k)=>x.fillText(t,bx+W*.01,by+W*.008+lh*(k+.5)));
+  x.textAlign='right';x.fillText(last,bx+bw-W*.01,by+W*.008+lh*(rows.length+.5));
+  outUrl=c.toDataURL('image/jpeg',.92);
+  $('#rimg').src=outUrl;$('#rm').textContent='';$('#res').hidden=false;
+}
+async function enregistrer(){
+  const m=$('#rm');m.textContent='';
+  try{
+    const Pl=window.Capacitor&&window.Capacitor.Plugins;
+    if(Pl&&Pl.Filesystem&&Pl.Share){
+      const r=await Pl.Filesystem.writeFile({path:'copie-corrigee-'+Date.now()+'.jpg',data:outUrl.split(',')[1],directory:'CACHE'});
+      await Pl.Share.share({title:'Copie corrigée',url:r.uri});return;
+    }
+    const f=new File([dataBlob(outUrl)],'copie-corrigee.jpg',{type:'image/jpeg'});
+    if(navigator.canShare&&navigator.canShare({files:[f]})){await navigator.share({files:[f]});return}
+    const a=document.createElement('a');a.href=outUrl;a.download='copie-corrigee.jpg';document.body.append(a);a.click();a.remove();
+    m.textContent='Si rien ne se télécharge, appuyez longuement sur l’image pour l’enregistrer.';
+  }catch(e){m.textContent='Appuyez longuement sur l’image pour l’enregistrer.'}
+}
+$('#exp').onclick=exporter;$('#sv').onclick=enregistrer;$('#cl').onclick=()=>{$('#res').hidden=true};
 
 pane('L','Copie à corriger',true,rows);
 pane('R','Copie déjà corrigée (modèle)',false,rows);
